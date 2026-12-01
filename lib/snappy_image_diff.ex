@@ -87,4 +87,107 @@ defmodule SnappyImageDiff do
   """
 
   def score(_before, _after), do: :erlang.nif_error(:nif_not_loaded)
+
+  @region_defaults [
+    threshold: 4,
+    dilation: 3,
+    merge_distance: 64,
+    min_changed_pixels: 4,
+    padding: 24,
+    max_regions: 6,
+    max_coverage: 0.5
+  ]
+
+  @non_negative_integer_options [
+    :dilation,
+    :merge_distance,
+    :min_changed_pixels,
+    :padding,
+    :max_regions
+  ]
+
+  @doc """
+  Find the regions that differ between two PNG binaries and crop each from both.
+
+  Returns `{:ok, %{coverage: float, regions: [region]}}`, largest region first.
+  Each region is a map of `x`, `y`, `width`, `height` (the padded crop, in page
+  coordinates), `changed_pixels`, `baseline_png` and `current_png`.
+
+  `coverage` is the fraction of the page the changes span. Above `:max_coverage`
+  (typically a layout shift) `regions` is `[]` and the caller should show the
+  full images instead.
+
+  Errors: `:dimension_mismatch`, `:decode_error`, `:too_large` (over 50 MP).
+
+  ## Options
+
+    * `:threshold` - per-channel difference a pixel must exceed to count as
+      changed (default `#{@region_defaults[:threshold]}`)
+    * `:dilation` - radius joining nearby changed pixels, e.g. glyphs of the
+      same line (default `#{@region_defaults[:dilation]}`)
+    * `:merge_distance` - regions this close are merged (default
+      `#{@region_defaults[:merge_distance]}`)
+    * `:min_changed_pixels` - smaller regions are dropped as noise (default
+      `#{@region_defaults[:min_changed_pixels]}`)
+    * `:padding` - context around each crop (default `#{@region_defaults[:padding]}`)
+    * `:max_regions` - (default `#{@region_defaults[:max_regions]}`)
+    * `:max_coverage` - (default `#{@region_defaults[:max_coverage]}`)
+
+  Defaults are tuned against the fixtures in `test/fixtures/regions`.
+
+  ## Examples
+
+      iex> png = File.read!("test/fixtures/1a.png")
+      iex> SnappyImageDiff.region_crops(png, png)
+      {:ok, %{coverage: 0.0, regions: []}}
+
+      iex> SnappyImageDiff.region_crops("not a png", "not a png")
+      {:error, :decode_error}
+  """
+  def region_crops(baseline_png, current_png, opts \\ [])
+      when is_binary(baseline_png) and is_binary(current_png) do
+    options =
+      opts
+      |> Keyword.validate!(@region_defaults)
+      |> Map.new(&validate_region_option/1)
+
+    region_crops_nif(baseline_png, current_png, options)
+  end
+
+  defp validate_region_option({:threshold, value} = option) when value in 0..255, do: option
+
+  defp validate_region_option({:max_coverage, value}) when is_number(value) and value >= 0,
+    do: {:max_coverage, value / 1}
+
+  defp validate_region_option({key, value} = option)
+       when key in @non_negative_integer_options and is_integer(value) and value >= 0,
+       do: option
+
+  defp validate_region_option({key, value}) do
+    raise ArgumentError, "invalid value for #{inspect(key)}: #{inspect(value)}"
+  end
+
+  @doc false
+  def region_crops_nif(_baseline_png, _current_png, _options),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc """
+  Downscale a PNG so its long edge is at most `max_edge`, keeping aspect ratio.
+
+  A PNG that already fits is returned unchanged. Errors: `:decode_error`,
+  `:too_large` (over 50 MP).
+
+  ## Examples
+
+      iex> {:ok, png} = SnappyImageDiff.fit(File.read!("test/fixtures/1a.png"), 128)
+      iex> <<_::binary-size(16), width::32, height::32, _::binary>> = png
+      iex> {width, height}
+      {128, 64}
+  """
+  def fit(png, max_edge) when is_binary(png) and is_integer(max_edge) and max_edge > 0 do
+    fit_nif(png, max_edge)
+  end
+
+  @doc false
+  def fit_nif(_png, _max_edge), do: :erlang.nif_error(:nif_not_loaded)
 end

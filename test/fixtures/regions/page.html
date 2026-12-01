@@ -1,0 +1,101 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  /* Tailwind 4 palette and utility values, inlined so rendering needs no network. */
+  :root {
+    --gray-50: oklch(98.5% 0.002 247.839);
+    --gray-200: oklch(92.8% 0.006 264.531);
+    --gray-300: oklch(87.2% 0.01 258.338);
+    --gray-500: oklch(55.1% 0.027 264.364);
+    --gray-700: oklch(37.3% 0.034 259.733);
+    --gray-800: oklch(27.8% 0.033 256.848);
+    --gray-900: oklch(21% 0.034 264.665);
+    --blue-500: oklch(62.3% 0.214 259.815);
+    --blue-600: oklch(54.6% 0.245 262.881);
+    --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: system-ui, sans-serif; background: var(--gray-50); color: var(--gray-900); }
+  header { height: 64px; background: white; border-bottom: 1px solid var(--gray-200);
+           display: flex; align-items: center; justify-content: space-between; padding: 0 32px; }
+  header strong { font-size: 18px; }
+  header nav { display: flex; gap: 24px; font-size: 14px; color: var(--gray-700); }
+  main { width: 1100px; margin: 0 auto; padding: 48px 0; }
+  h1 { font-size: 36px; font-weight: 700; }
+  .lede { margin-top: 12px; font-size: 16px; line-height: 24px; color: var(--gray-700); width: 640px; }
+  .actions { margin-top: 24px; display: flex; gap: 12px; }
+  .button { background: var(--blue-600); color: white; border-radius: 6px; padding: 8px 16px;
+            font-size: 14px; font-weight: 600;
+            box-shadow: 0 0 0 3px color-mix(in oklab, var(--blue-500) 50%, transparent); }
+  .button.secondary { background: white; color: var(--gray-900); box-shadow: 0 0 0 1px var(--gray-300); }
+  .grid { margin-top: 48px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .card { background: white; border: 1px solid var(--gray-200); border-radius: 8px; padding: 24px;
+          box-shadow: var(--shadow-sm); height: 180px; }
+  .card h2 { font-size: 16px; font-weight: 600; }
+  .card p { margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--gray-500); }
+  #card-3 { box-shadow: var(--shadow-md); }
+  section.table { margin-top: 48px; background: white; border: 1px solid var(--gray-200);
+                  border-radius: 8px; }
+  .row { display: flex; justify-content: space-between; padding: 14px 24px; font-size: 14px;
+         border-top: 1px solid var(--gray-200); color: var(--gray-700); }
+  .row:first-child { border-top: 0; font-weight: 600; color: var(--gray-900); }
+  footer { width: 1100px; margin: 64px auto 0; padding: 24px 0; font-size: 12px; color: var(--gray-500);
+           border-top: 1px solid var(--gray-200); }
+
+  /* Variants, toggled by ?v=... */
+  .v-border #card-2 { border-color: var(--gray-300); }
+  .v-ring #primary { box-shadow: 0 0 0 1px color-mix(in oklab, var(--blue-500) 50%, transparent); }
+  .v-shadow #card-3 { box-shadow: var(--shadow-sm); }
+  .v-text #lede { color: var(--gray-800); }
+  .v-layout header { height: 68px; }
+  .v-two-a #card-1 { border-color: var(--gray-300); }
+  .v-two-b #legal { color: var(--gray-700); }
+
+  #rects { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Acme Analytics</strong>
+  <nav><span>Dashboard</span><span>Reports</span><span>Settings</span><span>Help</span></nav>
+</header>
+<main>
+  <h1>Quarterly overview</h1>
+  <p class="lede" id="lede">Revenue, retention and usage across all workspaces for the current quarter.
+    Figures update hourly and exclude trial accounts.</p>
+  <div class="actions">
+    <span class="button" id="primary">Export report</span>
+    <span class="button secondary">Share</span>
+  </div>
+  <div class="grid">
+    <div class="card" id="card-1"><h2>Revenue</h2><p>$1.24M this quarter, up 8% on the previous quarter.</p></div>
+    <div class="card" id="card-2"><h2>Active users</h2><p>18,402 weekly active users across 312 workspaces.</p></div>
+    <div class="card" id="card-3"><h2>Retention</h2><p>94% of paying workspaces renewed this quarter.</p></div>
+    <div class="card" id="card-4"><h2>Support</h2><p>Median first response time of 42 minutes.</p></div>
+    <div class="card" id="card-5"><h2>Uptime</h2><p>99.98% availability, one minor incident.</p></div>
+    <div class="card" id="card-6"><h2>Storage</h2><p>4.1 TB stored, growing 3% month on month.</p></div>
+  </div>
+  <section class="table">
+    <div class="row"><span>Workspace</span><span>Seats</span><span>Plan</span><span>Renewal</span></div>
+    <div class="row"><span>Northwind</span><span>120</span><span>Enterprise</span><span>2027-03-01</span></div>
+    <div class="row"><span>Globex</span><span>48</span><span>Team</span><span>2027-01-15</span></div>
+    <div class="row"><span>Initech</span><span>16</span><span>Team</span><span>2026-12-20</span></div>
+    <div class="row"><span>Umbrella</span><span>210</span><span>Enterprise</span><span>2027-06-30</span></div>
+  </section>
+</main>
+<footer><span id="legal">© 2026 Acme Analytics. All figures unaudited.</span></footer>
+<pre id="rects"></pre>
+<script>
+  for (const v of new URLSearchParams(location.search).getAll("v")) document.body.classList.add("v-" + v);
+  // Element bounds as an Elixir map, so tests can read them without a JSON library.
+  const entries = ["card-1", "card-2", "card-3", "primary", "lede", "legal"].map((id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return `  "${id}" => %{x: ${r.x}, y: ${r.y}, width: ${r.width}, height: ${r.height}}`;
+  });
+  document.getElementById("rects").textContent = "%{\n" + entries.join(",\n") + "\n}";
+</script>
+</body>
+</html>
