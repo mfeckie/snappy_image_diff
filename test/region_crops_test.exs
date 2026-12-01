@@ -98,6 +98,9 @@ defmodule SnappyImageDiff.RegionCropsTest do
     assert_raise ArgumentError, fn -> SnappyImageDiff.region_crops(png, png, bogus: 1) end
     assert_raise ArgumentError, fn -> SnappyImageDiff.region_crops(png, png, threshold: 256) end
     assert_raise ArgumentError, fn -> SnappyImageDiff.region_crops(png, png, padding: -1) end
-    assert_raise ArgumentError, fn -> SnappyImageDiff.region_crops(png, png, max_coverage: -0.1) end
+
+    assert_raise ArgumentError, fn ->
+      SnappyImageDiff.region_crops(png, png, max_coverage: -0.1)
+    end
   end
 end

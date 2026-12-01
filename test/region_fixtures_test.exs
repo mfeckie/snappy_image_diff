@@ -68,7 +68,9 @@ defmodule SnappyImageDiff.RegionFixturesTest do
     assert %{regions: [region]} = regions_for("shadow")
     %{x: x, y: y, width: w, height: h} = @rects["card-3"]
 
-    assert region.x >= floor(x) - @padding - 8 and region.x + region.width <= ceil(x + w) + @padding + 8
+    assert region.x >= floor(x) - @padding - 8 and
+             region.x + region.width <= ceil(x + w) + @padding + 8
+
     assert region.y + region.height >= ceil(y + h)
   end
 
@@ -78,6 +80,8 @@ defmodule SnappyImageDiff.RegionFixturesTest do
     assert region.height - 2 * @padding >= @rects["lede"].height - 8
   end
 
+  # Depends on merge_distance bridging the 24-48px gaps between page sections:
+  # at 24 this shift splits into strips covering 0.39 of the page; at 64, 0.55.
   test "layout shift exceeds max_coverage and returns no crops" do
     assert %{coverage: coverage, regions: []} = regions_for("layout")
     assert coverage > 0.5

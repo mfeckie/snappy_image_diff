@@ -1,8 +1,8 @@
 use image::imageops::FilterType;
 use image::DynamicImage;
 
-/// Target size with the long edge at most `max_edge`, preserving aspect ratio.
-/// `None` when the image already fits.
+/// Size with the long edge at most `max_edge`, preserving aspect ratio; `None`
+/// when the image already fits.
 pub fn target_size(width: u32, height: u32, max_edge: u32) -> Option<(u32, u32)> {
     let long = width.max(height);
     if long <= max_edge {
@@ -14,11 +14,9 @@ pub fn target_size(width: u32, height: u32, max_edge: u32) -> Option<(u32, u32)>
     Some((scaled(width), scaled(height)))
 }
 
-/// Lanczos3 keeps small text legible after heavy downscaling, which is the
-/// point of handing these images to a model.
-pub fn fit(image: &DynamicImage, max_edge: u32) -> Option<DynamicImage> {
-    let (width, height) = target_size(image.width(), image.height(), max_edge)?;
-    Some(image.resize_exact(width, height, FilterType::Lanczos3))
+/// Lanczos3 keeps small text legible after heavy downscaling.
+pub fn resize(image: &DynamicImage, (width, height): (u32, u32)) -> DynamicImage {
+    image.resize_exact(width, height, FilterType::Lanczos3)
 }
 
 #[cfg(test)]
@@ -48,7 +46,7 @@ mod tests {
 
     #[test]
     fn resizes_pixels() {
-        let resized = fit(&DynamicImage::new_rgba8(400, 100), 200).unwrap();
+        let resized = resize(&DynamicImage::new_rgba8(400, 100), (200, 50));
         assert_eq!((resized.width(), resized.height()), (200, 50));
     }
 }

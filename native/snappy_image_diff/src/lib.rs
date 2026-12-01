@@ -1,11 +1,12 @@
+mod decode;
 mod fit;
-mod png;
 mod regions;
 
-use image::{imageops, DynamicImage, RgbaImage};
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+use image::{imageops, DynamicImage, ImageEncoder, RgbaImage};
 use image_compare::Algorithm;
-use rustler::types::atom;
-use rustler::{Binary, Encoder, Env, Error, NewBinary, NifMap, NifResult, Term};
+use rustler::types::atom::{self, Atom};
+use rustler::{Binary, Encoder, Env, NewBinary, NifMap, NifResult, Term};
 
 rustler::atoms! {
     decode_error,
@@ -17,15 +18,6 @@ rustler::atoms! {
     write_failure,
     too_large,
     encode_error,
-    coverage,
-    regions,
-    x,
-    y,
-    width,
-    height,
-    changed_pixels,
-    baseline_png,
-    current_png,
 }
 
 #[rustler::nif(schedule = "DirtyCpu")]
@@ -100,24 +92,73 @@ struct RegionOptions {
     max_coverage: f64,
 }
 
-fn decode_failure<'a>(env: Env<'a>, error: png::DecodeError) -> Term<'a> {
-    let reason = match error {
-        png::DecodeError::TooLarge => too_large(),
-        png::DecodeError::Invalid => decode_error(),
-    };
-    (atom::error(), reason).encode(env)
+impl From<&RegionOptions> for regions::Options {
+    fn from(options: &RegionOptions) -> Self {
+        regions::Options {
+            threshold: options.threshold,
+            dilation: options.dilation,
+            merge_distance: options.merge_distance,
+            min_changed_pixels: options.min_changed_pixels,
+            max_regions: options.max_regions,
+            max_coverage: options.max_coverage,
+        }
+    }
 }
 
-fn binary<'a>(env: Env<'a>, bytes: &[u8]) -> Term<'a> {
-    let mut out = NewBinary::new(env, bytes.len());
-    out.as_mut_slice().copy_from_slice(bytes);
-    Binary::from(out).encode(env)
+#[derive(NifMap)]
+struct Crop<'a> {
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+    changed_pixels: u64,
+    baseline_png: Binary<'a>,
+    current_png: Binary<'a>,
 }
 
-fn encode_png<'a>(env: Env<'a>, image: DynamicImage) -> NifResult<Term<'a>> {
-    png::encode(&image)
-        .map(|bytes| binary(env, &bytes))
-        .map_err(|_| Error::Term(Box::new(encode_error())))
+#[derive(NifMap)]
+struct Regions<'a> {
+    coverage: f64,
+    regions: Vec<Crop<'a>>,
+}
+
+impl From<decode::Error> for Atom {
+    fn from(error: decode::Error) -> Atom {
+        match error {
+            decode::Error::TooLarge => too_large(),
+            decode::Error::Invalid => decode_error(),
+        }
+    }
+}
+
+impl From<regions::DimensionMismatch> for Atom {
+    fn from(_: regions::DimensionMismatch) -> Atom {
+        dimension_mismatch()
+    }
+}
+
+fn reply<'a>(env: Env<'a>, result: Result<impl Encoder, Atom>) -> NifResult<Term<'a>> {
+    Ok(match result {
+        Ok(value) => (atom::ok(), value).encode(env),
+        Err(reason) => (atom::error(), reason).encode(env),
+    })
+}
+
+/// Encode speed matters more than size: output is built per request.
+fn encode_png<'a>(env: Env<'a>, image: &DynamicImage) -> Result<Binary<'a>, Atom> {
+    let mut bytes = Vec::new();
+    PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Adaptive)
+        .write_image(
+            image.as_bytes(),
+            image.width(),
+            image.height(),
+            image.color().into(),
+        )
+        .map_err(|_| encode_error())?;
+
+    let mut binary = NewBinary::new(env, bytes.len());
+    binary.as_mut_slice().copy_from_slice(&bytes);
+    Ok(binary.into())
 }
 
 fn crop(image: &RgbaImage, bounds: &regions::Rect) -> DynamicImage {
@@ -132,74 +173,53 @@ fn region_crops_nif<'a>(
     current: Binary,
     options: RegionOptions,
 ) -> NifResult<Term<'a>> {
-    let baseline = match png::decode_rgba(baseline.as_slice()) {
-        Ok(image) => image,
-        Err(error) => return Ok(decode_failure(env, error)),
-    };
-    let current = match png::decode_rgba(current.as_slice()) {
-        Ok(image) => image,
-        Err(error) => return Ok(decode_failure(env, error)),
-    };
+    reply(env, region_crops(env, &baseline, &current, &options))
+}
 
-    let detection = match regions::detect(
-        &baseline,
-        &current,
-        &regions::Options {
-            threshold: options.threshold,
-            dilation: options.dilation,
-            merge_distance: options.merge_distance,
-            min_changed_pixels: options.min_changed_pixels,
-            max_regions: options.max_regions,
-            max_coverage: options.max_coverage,
-        },
-    ) {
-        Some(detection) => detection,
-        None => return Ok((atom::error(), dimension_mismatch()).encode(env)),
-    };
+fn region_crops<'a>(
+    env: Env<'a>,
+    baseline: &[u8],
+    current: &[u8],
+    options: &RegionOptions,
+) -> Result<Regions<'a>, Atom> {
+    let baseline = decode::rgba(baseline)?;
+    let current = decode::rgba(current)?;
+    let detection = regions::detect(&baseline, &current, &options.into())?;
 
-    let (image_width, image_height) = baseline.dimensions();
-    let mut crops = Vec::with_capacity(detection.regions.len());
-    for region in &detection.regions {
-        let bounds = region
-            .bounds
-            .padded(options.padding, image_width, image_height);
-        crops.push(
-            Term::map_new(env)
-                .map_put(x(), bounds.x0)?
-                .map_put(y(), bounds.y0)?
-                .map_put(width(), bounds.width())?
-                .map_put(height(), bounds.height())?
-                .map_put(changed_pixels(), region.changed_pixels)?
-                .map_put(baseline_png(), encode_png(env, crop(&baseline, &bounds))?)?
-                .map_put(current_png(), encode_png(env, crop(&current, &bounds))?)?,
-        );
-    }
+    let (width, height) = baseline.dimensions();
+    let regions = detection
+        .regions
+        .iter()
+        .map(|region| {
+            let bounds = region.bounds.padded(options.padding, width, height);
+            Ok(Crop {
+                x: bounds.x0,
+                y: bounds.y0,
+                width: bounds.width(),
+                height: bounds.height(),
+                changed_pixels: region.changed_pixels,
+                baseline_png: encode_png(env, &crop(&baseline, &bounds))?,
+                current_png: encode_png(env, &crop(&current, &bounds))?,
+            })
+        })
+        .collect::<Result<_, Atom>>()?;
 
-    let result = Term::map_new(env)
-        .map_put(coverage(), detection.coverage)?
-        .map_put(regions(), crops)?;
-    Ok((atom::ok(), result).encode(env))
+    Ok(Regions {
+        coverage: detection.coverage,
+        regions,
+    })
 }
 
 #[rustler::nif(schedule = "DirtyCpu")]
-fn fit_nif<'a>(env: Env<'a>, png_term: Term<'a>, max_edge: u32) -> NifResult<Term<'a>> {
-    let bytes: Binary = png_term.decode()?;
-    let (image_width, image_height) = match png::dimensions(bytes.as_slice()) {
-        Ok(dimensions) => dimensions,
-        Err(error) => return Ok(decode_failure(env, error)),
-    };
+fn fit_nif<'a>(env: Env<'a>, png: Binary<'a>, max_edge: u32) -> NifResult<Term<'a>> {
+    reply(env, fit(env, png, max_edge))
+}
 
-    if fit::target_size(image_width, image_height, max_edge).is_none() {
-        return Ok((atom::ok(), png_term).encode(env));
-    }
-
-    let image = match png::decode(bytes.as_slice()) {
-        Ok(image) => image,
-        Err(error) => return Ok(decode_failure(env, error)),
-    };
-    match fit::fit(&image, max_edge) {
-        Some(resized) => Ok((atom::ok(), encode_png(env, resized)?).encode(env)),
-        None => Ok((atom::ok(), png_term).encode(env)),
+fn fit<'a>(env: Env<'a>, png: Binary<'a>, max_edge: u32) -> Result<Binary<'a>, Atom> {
+    let (width, height) = decode::dimensions(&png)?;
+    match fit::target_size(width, height, max_edge) {
+        None => Ok(png),
+        Some(size) => encode_png(env, &fit::resize(&decode::png(&png)?, size)),
     }
 }
 

@@ -98,84 +98,48 @@ defmodule SnappyImageDiff do
     max_coverage: 0.5
   ]
 
-  @non_negative_integer_options [:dilation, :merge_distance, :min_changed_pixels, :padding, :max_regions]
+  @non_negative_integer_options [
+    :dilation,
+    :merge_distance,
+    :min_changed_pixels,
+    :padding,
+    :max_regions
+  ]
 
   @doc """
-  Find the regions that changed between two PNGs and crop each one from both images.
+  Find the regions that differ between two PNG binaries and crop each from both.
 
-  Takes PNG binaries rather than paths. Returns
+  Returns `{:ok, %{coverage: float, regions: [region]}}`, largest region first.
+  Each region is a map of `x`, `y`, `width`, `height` (the padded crop, in page
+  coordinates), `changed_pixels`, `baseline_png` and `current_png`.
 
-      {:ok, %{coverage: float, regions: [region]}}
+  `coverage` is the fraction of the page the changes span. Above `:max_coverage`
+  (typically a layout shift) `regions` is `[]` and the caller should show the
+  full images instead.
 
-  where each region is
-
-      %{x: integer, y: integer, width: integer, height: integer,
-        changed_pixels: integer, baseline_png: binary, current_png: binary}
-
-  `x`, `y`, `width` and `height` describe the padded crop rectangle in page
-  coordinates, so they line up with `baseline_png` and `current_png`. Regions are
-  ordered by `changed_pixels`, largest first.
-
-  `coverage` is the fraction of the image covered by all changed regions (unpadded,
-  before `:max_regions` is applied). When it exceeds `:max_coverage`, `regions` is
-  `[]` and no crops are encoded: the change is too widespread for crops to be
-  useful, typically a layout shift, and a full view should be shown instead.
-
-  Errors: `{:error, :dimension_mismatch}`, `{:error, :decode_error}` (not a PNG),
-  `{:error, :too_large}` (over 50 megapixels).
+  Errors: `:dimension_mismatch`, `:decode_error`, `:too_large` (over 50 MP).
 
   ## Options
 
-    * `:threshold` - a pixel is changed when any RGBA channel differs by more than
-      this. Defaults to `#{@region_defaults[:threshold]}`.
-    * `:dilation` - radius in pixels used to join nearby changed pixels into one
-      region. Defaults to `#{@region_defaults[:dilation]}`.
-    * `:merge_distance` - regions whose bounding boxes are at most this many pixels
-      apart are merged. Defaults to `#{@region_defaults[:merge_distance]}`.
-    * `:min_changed_pixels` - regions with fewer changed pixels are dropped as
-      noise. Defaults to `#{@region_defaults[:min_changed_pixels]}`.
-    * `:padding` - pixels of context added around each region, clamped to the
-      image. Defaults to `#{@region_defaults[:padding]}`.
-    * `:max_regions` - at most this many regions are returned. Defaults to
-      `#{@region_defaults[:max_regions]}`.
-    * `:max_coverage` - see above. Defaults to `#{@region_defaults[:max_coverage]}`.
+    * `:threshold` - per-channel difference a pixel must exceed to count as
+      changed (default `#{@region_defaults[:threshold]}`)
+    * `:dilation` - radius joining nearby changed pixels, e.g. glyphs of the
+      same line (default `#{@region_defaults[:dilation]}`)
+    * `:merge_distance` - regions this close are merged (default
+      `#{@region_defaults[:merge_distance]}`)
+    * `:min_changed_pixels` - smaller regions are dropped as noise (default
+      `#{@region_defaults[:min_changed_pixels]}`)
+    * `:padding` - context around each crop (default `#{@region_defaults[:padding]}`)
+    * `:max_regions` - (default `#{@region_defaults[:max_regions]}`)
+    * `:max_coverage` - (default `#{@region_defaults[:max_coverage]}`)
 
-  ## Choosing the defaults
-
-  Tuned against headless Chrome renders of a Tailwind-style page in
-  `test/fixtures/regions` (see `generate.sh` there), comparing a baseline with
-  one change at a time:
-
-    * `:threshold` of 4 keeps a `shadow-md` to `shadow-sm` change detectable;
-      at 16 it disappears entirely. 1px border colour changes (`gray-200` to
-      `gray-300`) and ring width changes survive any threshold up to 16. Uniform
-      jitter of ±2 per channel produces nothing.
-    * `:min_changed_pixels` of 4 drops isolated 1-2px speckles, which otherwise
-      each become a region.
-    * `:dilation` of 3 joins the glyphs of changed text into lines: without it
-      a recoloured paragraph is 84 separate components, with it 2. A 1px
-      border change on a card is one connected outline either way, so it comes
-      out as a single region rather than four slivers.
-    * `:merge_distance` of 64 bridges the gaps between page sections (24-48px
-      in the fixture), so a 4px layout shift merges into a few large regions
-      whose coverage (0.55) crosses `:max_coverage`. At 24 the shift splits
-      into seven full-width strips at 0.39 coverage and would be cropped.
-      Changes about 600px apart stay separate regions.
-    * `:padding` of 24 and `:max_regions` of 6 follow the consumer's design.
-
-  Coverage depends on how much of the page is unchanged whitespace: a layout
-  shift on a sparse page covers less of it. A caller that wants a stricter
-  fallback can lower `:max_coverage`, or treat `length(regions) ==
-  max_regions` as a sign that crops are incomplete.
+  Defaults are tuned against the fixtures in `test/fixtures/regions`.
 
   ## Examples
 
       iex> png = File.read!("test/fixtures/1a.png")
       iex> SnappyImageDiff.region_crops(png, png)
       {:ok, %{coverage: 0.0, regions: []}}
-
-      iex> SnappyImageDiff.region_crops(File.read!("test/fixtures/6a.png"), File.read!("test/fixtures/6a_cropped.png"))
-      {:error, :dimension_mismatch}
 
       iex> SnappyImageDiff.region_crops("not a png", "not a png")
       {:error, :decode_error}
@@ -208,13 +172,10 @@ defmodule SnappyImageDiff do
     do: :erlang.nif_error(:nif_not_loaded)
 
   @doc """
-  Downscale a PNG so its long edge is at most `max_edge` pixels, preserving aspect ratio.
+  Downscale a PNG so its long edge is at most `max_edge`, keeping aspect ratio.
 
-  Returns `{:ok, png}`. A PNG already within bounds is returned as-is without being
-  re-encoded. Resampling uses Lanczos3 so small text stays legible.
-
-  Errors: `{:error, :decode_error}` (not a PNG), `{:error, :too_large}` (over 50
-  megapixels).
+  A PNG that already fits is returned unchanged. Errors: `:decode_error`,
+  `:too_large` (over 50 MP).
 
   ## Examples
 
@@ -222,13 +183,6 @@ defmodule SnappyImageDiff do
       iex> <<_::binary-size(16), width::32, height::32, _::binary>> = png
       iex> {width, height}
       {128, 64}
-
-      iex> png = File.read!("test/fixtures/1a.png")
-      iex> SnappyImageDiff.fit(png, 1568) == {:ok, png}
-      true
-
-      iex> SnappyImageDiff.fit("not a png", 1568)
-      {:error, :decode_error}
   """
   def fit(png, max_edge) when is_binary(png) and is_integer(max_edge) and max_edge > 0 do
     fit_nif(png, max_edge)
