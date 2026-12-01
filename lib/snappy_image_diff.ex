@@ -91,7 +91,7 @@ defmodule SnappyImageDiff do
   @region_defaults [
     threshold: 4,
     dilation: 3,
-    merge_distance: 24,
+    merge_distance: 64,
     min_changed_pixels: 4,
     padding: 24,
     max_regions: 6,
@@ -139,6 +139,34 @@ defmodule SnappyImageDiff do
     * `:max_regions` - at most this many regions are returned. Defaults to
       `#{@region_defaults[:max_regions]}`.
     * `:max_coverage` - see above. Defaults to `#{@region_defaults[:max_coverage]}`.
+
+  ## Choosing the defaults
+
+  Tuned against headless Chrome renders of a Tailwind-style page in
+  `test/fixtures/regions` (see `generate.sh` there), comparing a baseline with
+  one change at a time:
+
+    * `:threshold` of 4 keeps a `shadow-md` to `shadow-sm` change detectable;
+      at 16 it disappears entirely. 1px border colour changes (`gray-200` to
+      `gray-300`) and ring width changes survive any threshold up to 16. Uniform
+      jitter of ±2 per channel produces nothing.
+    * `:min_changed_pixels` of 4 drops isolated 1-2px speckles, which otherwise
+      each become a region.
+    * `:dilation` of 3 joins the glyphs of changed text into lines: without it
+      a recoloured paragraph is 84 separate components, with it 2. A 1px
+      border change on a card is one connected outline either way, so it comes
+      out as a single region rather than four slivers.
+    * `:merge_distance` of 64 bridges the gaps between page sections (24-48px
+      in the fixture), so a 4px layout shift merges into a few large regions
+      whose coverage (0.55) crosses `:max_coverage`. At 24 the shift splits
+      into seven full-width strips at 0.39 coverage and would be cropped.
+      Changes about 600px apart stay separate regions.
+    * `:padding` of 24 and `:max_regions` of 6 follow the consumer's design.
+
+  Coverage depends on how much of the page is unchanged whitespace: a layout
+  shift on a sparse page covers less of it. A caller that wants a stricter
+  fallback can lower `:max_coverage`, or treat `length(regions) ==
+  max_regions` as a sign that crops are incomplete.
 
   ## Examples
 
