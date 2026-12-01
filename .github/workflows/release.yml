@@ -1,9 +1,8 @@
 name: Build precompiled NIFs
 
 on:
+  pull_request:
   push:
-    branches:
-      - "!main"
     tags:
       - "*"
 
@@ -18,25 +17,25 @@ jobs:
         job:
           - {
               target: arm-unknown-linux-gnueabihf,
-              os: ubuntu-20.04,
+              os: ubuntu-22.04,
               use-cross: true,
             }
           - {
               target: aarch64-unknown-linux-gnu,
-              os: ubuntu-20.04,
+              os: ubuntu-22.04,
               use-cross: true,
             }
           - { target: aarch64-apple-darwin, os: macos-15 }
-          - { target: x86_64-unknown-linux-gnu, os: ubuntu-20.04 }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
           - {
               target: x86_64-unknown-linux-musl,
-              os: ubuntu-20.04,
+              os: ubuntu-22.04,
               use-cross: true,
             }
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Extract project version
         shell: bash
@@ -52,7 +51,7 @@ jobs:
 
       - name: Build the project
         id: build-crate
-        uses: philss/rustler-precompiled-action@v1.0.1
+        uses: philss/rustler-precompiled-action@v1.1.5
         with:
           project-name: snappy_image_diff
           project-version: ${{ env.PROJECT_VERSION }}
@@ -62,13 +61,13 @@ jobs:
           project-dir: "native/snappy_image_diff"
 
       - name: Artifact upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.build-crate.outputs.file-name }}
           path: ${{ steps.build-crate.outputs.file-path }}
 
       - name: Publish archives and packages
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             ${{ steps.build-crate.outputs.file-path }}
