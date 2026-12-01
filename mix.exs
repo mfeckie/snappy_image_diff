@@ -36,7 +36,7 @@ defmodule SnappyImageDiff.MixProject do
       links: %{
         "Github" => "https://github.com/mfeckie/snappy_image_diff"
       },
-      files: ["lib", "native", "README.md", "mix.exs", "checksum-*.exs"],
+      files: ["lib", "native", "README.md", "LICENSE", "mix.exs", "checksum-*.exs"],
       exclude_patterns: [
         "native/snappy_image_diff/target"
       ]
