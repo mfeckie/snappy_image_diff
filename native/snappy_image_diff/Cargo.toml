@@ -1,6 +1,6 @@
 [package]
   name = "snappy_image_diff"
-  version = "0.1.0"
+  version = "0.4.0"
   authors = []
   edition = "2021"
 
@@ -13,3 +13,9 @@
   rustler = "0.39.0"
   image = "0.25.10"
   image-compare = "0.5.0"
+
+[features]
+  default = ["nif_version_2_15"]
+  nif_version_2_15 = ["rustler/nif_version_2_15"]
+  nif_version_2_16 = ["rustler/nif_version_2_16"]
+  nif_version_2_17 = ["rustler/nif_version_2_17"]

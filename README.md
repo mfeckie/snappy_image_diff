@@ -4,30 +4,49 @@ Elixir wrapper for [image-compare](https://github.com/ChrisRega/image-compare).
 
 ## Installation
 
-If [available in Hex](https://hex.pm/docs/publish), the package can be installed
-by adding `snappy_image_diff` to your list of dependencies in `mix.exs`:
-
 ```elixir
 def deps do
   [
-    {:snappy_image_diff, "~> 0.1.0"}
+    {:snappy_image_diff, "~> 0.4.0"}
   ]
 end
 ```
 
+Precompiled NIFs are downloaded for common targets. Set `FORCE_COMPILE=1` to build
+from source, which needs a Rust toolchain and `{:rustler, ">= 0.0.0", optional: true}` in your deps.
+
 ## Usage
 
-Provide SnappyImageDiff with two files to compare and an output destination for any diff
+Compare two PNG files, writing any diff image next to the first:
 
 ```elixir
-SnappyImageDiff.compare("image1.png", "image2.png", "some_directory/diff.png")
+SnappyImageDiff.diff("before.png", "after.png")
+#=> {:error, :different, 0.98, "before-diff.png"}
+
+SnappyImageDiff.score("before.png", "after.png")
+#=> {:error, :different, 0.98}
 ```
 
-For more detail, see the docs.
+Find changed regions in two PNG binaries and crop them from both images:
+
+```elixir
+{:ok, %{coverage: coverage, regions: regions}} =
+  SnappyImageDiff.region_crops(baseline_png, current_png)
+```
+
+Downscale a PNG binary so its long edge fits a limit:
+
+```elixir
+{:ok, png} = SnappyImageDiff.fit(png, 1568)
+```
+
+See the docs for options and return values.
 
 ## Publishing
 
-After CI has completed and the binaries have been compiled, download them and generate checksum
+Bump `@version` in `mix.exs`, then push a tag with that version. CI builds the NIFs
+and attaches them to a GitHub release. Once it has finished, download them and
+generate the checksum file
 
 `mix rustler_precompiled.download SnappyImageDiff --all --print`
 
