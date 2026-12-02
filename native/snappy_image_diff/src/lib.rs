@@ -90,6 +90,8 @@ struct RegionOptions {
     padding: u32,
     max_regions: usize,
     max_coverage: f64,
+    enlarge_below: u32,
+    enlarge_to: u32,
 }
 
 impl From<&RegionOptions> for regions::Options {
@@ -112,6 +114,8 @@ struct Crop<'a> {
     width: u32,
     height: u32,
     changed_pixels: u64,
+    max_delta: u8,
+    scale: u32,
     baseline_png: Binary<'a>,
     current_png: Binary<'a>,
 }
@@ -192,14 +196,26 @@ fn region_crops<'a>(
         .iter()
         .map(|region| {
             let bounds = region.bounds.padded(options.padding, width, height);
+            let scale = fit::enlarge_factor(
+                bounds.width(),
+                bounds.height(),
+                options.enlarge_below,
+                options.enlarge_to,
+            );
+            let render = |image: &RgbaImage| match scale {
+                1 => encode_png(env, &crop(image, &bounds)),
+                _ => encode_png(env, &fit::enlarge(&crop(image, &bounds), scale)),
+            };
             Ok(Crop {
                 x: bounds.x0,
                 y: bounds.y0,
                 width: bounds.width(),
                 height: bounds.height(),
                 changed_pixels: region.changed_pixels,
-                baseline_png: encode_png(env, &crop(&baseline, &bounds))?,
-                current_png: encode_png(env, &crop(&current, &bounds))?,
+                max_delta: regions::max_delta(&baseline, &current, &region.bounds),
+                scale,
+                baseline_png: render(&baseline)?,
+                current_png: render(&current)?,
             })
         })
         .collect::<Result<_, Atom>>()?;

@@ -95,7 +95,9 @@ defmodule SnappyImageDiff do
     min_changed_pixels: 4,
     padding: 24,
     max_regions: 6,
-    max_coverage: 0.5
+    max_coverage: 0.5,
+    enlarge_below: 0,
+    enlarge_to: 256
   ]
 
   @non_negative_integer_options [
@@ -103,7 +105,8 @@ defmodule SnappyImageDiff do
     :merge_distance,
     :min_changed_pixels,
     :padding,
-    :max_regions
+    :max_regions,
+    :enlarge_below
   ]
 
   @doc """
@@ -111,7 +114,9 @@ defmodule SnappyImageDiff do
 
   Returns `{:ok, %{coverage: float, regions: [region]}}`, largest region first.
   Each region is a map of `x`, `y`, `width`, `height` (the padded crop, in page
-  coordinates), `changed_pixels`, `baseline_png` and `current_png`.
+  coordinates), `changed_pixels`, `max_delta` (the largest per-channel
+  difference inside the region, 0-255), `scale` (1, or the factor the crops
+  were enlarged by), `baseline_png` and `current_png`.
 
   `coverage` is the fraction of the page the changes span. Above `:max_coverage`
   (typically a layout shift) `regions` is `[]` and the caller should show the
@@ -132,6 +137,11 @@ defmodule SnappyImageDiff do
     * `:padding` - context around each crop (default `#{@region_defaults[:padding]}`)
     * `:max_regions` - (default `#{@region_defaults[:max_regions]}`)
     * `:max_coverage` - (default `#{@region_defaults[:max_coverage]}`)
+    * `:enlarge_below` - crops whose long edge is shorter than this are
+      enlarged with nearest-neighbour so small changes stay legible; `0`
+      disables enlarging (default `#{@region_defaults[:enlarge_below]}`)
+    * `:enlarge_to` - the long edge enlarged crops aim for, using a whole
+      factor between 2 and 8 (default `#{@region_defaults[:enlarge_to]}`)
 
   Defaults are tuned against the fixtures in `test/fixtures/regions`.
 
@@ -155,6 +165,10 @@ defmodule SnappyImageDiff do
   end
 
   defp validate_region_option({:threshold, value} = option) when value in 0..255, do: option
+
+  defp validate_region_option({:enlarge_to, value} = option)
+       when is_integer(value) and value > 0,
+       do: option
 
   defp validate_region_option({:max_coverage, value}) when is_number(value) and value >= 0,
     do: {:max_coverage, value / 1}

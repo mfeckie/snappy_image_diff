@@ -34,6 +34,11 @@ Find changed regions in two PNG binaries and crop them from both images:
   SnappyImageDiff.region_crops(baseline_png, current_png)
 ```
 
+Each region reports `changed_pixels` and `max_delta`, the largest per-channel
+difference (0-255). Pass `enlarge_below: 128` to enlarge crops whose long edge is
+shorter than 128px with nearest-neighbour, so small changes stay legible; each
+region's `scale` says by how much.
+
 Downscale a PNG binary so its long edge fits a limit:
 
 ```elixir
