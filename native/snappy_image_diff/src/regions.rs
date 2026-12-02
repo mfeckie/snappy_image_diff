@@ -123,6 +123,23 @@ pub fn detect(
     Ok(Detection { coverage, regions })
 }
 
+/// Largest per-channel difference within `bounds`, so callers can tell a
+/// change too faint to see from one the eye should catch.
+pub fn max_delta(baseline: &RgbaImage, current: &RgbaImage, bounds: &Rect) -> u8 {
+    let stride = baseline.width() as usize * 4;
+    let (x0, x1) = (bounds.x0 as usize * 4, bounds.x1 as usize * 4);
+    (bounds.y0 as usize..bounds.y1 as usize)
+        .flat_map(|y| {
+            let row = y * stride;
+            baseline.as_raw()[row + x0..row + x1]
+                .iter()
+                .zip(&current.as_raw()[row + x0..row + x1])
+        })
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap_or(0)
+}
+
 fn changed_mask(baseline: &RgbaImage, current: &RgbaImage, threshold: u8) -> Vec<bool> {
     let (baseline, _) = baseline.as_raw().as_chunks::<4>();
     let (current, _) = current.as_raw().as_chunks::<4>();
@@ -513,6 +530,19 @@ mod tests {
         assert!(a.near(&rect(15, 0, 20, 10), 5));
         assert!(!a.near(&rect(16, 0, 20, 10), 5));
         assert!(!a.near(&rect(0, 16, 10, 20), 5));
+    }
+
+    #[test]
+    fn max_delta_is_the_largest_channel_difference_inside_the_bounds() {
+        let baseline = blank(20, 20);
+        let mut current = baseline.clone();
+        paint(&mut current, rect(2, 2, 4, 4), [250, 255, 255, 255]);
+        paint(&mut current, rect(10, 10, 12, 12), [255, 155, 255, 255]);
+
+        assert_eq!(max_delta(&baseline, &current, &rect(0, 0, 8, 8)), 5);
+        assert_eq!(max_delta(&baseline, &current, &rect(0, 0, 20, 20)), 100);
+        assert_eq!(max_delta(&baseline, &current, &rect(14, 14, 20, 20)), 0);
+        assert_eq!(max_delta(&baseline, &current, &rect(5, 5, 5, 9)), 0);
     }
 
     #[test]

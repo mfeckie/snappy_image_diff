@@ -33,6 +33,43 @@ defmodule SnappyImageDiff.RegionCropsTest do
     assert counts == Enum.sort(counts, :desc)
   end
 
+  test "regions report their largest channel difference and are not enlarged by default" do
+    {baseline, current} = pair(3)
+
+    {:ok, %{regions: regions}} = SnappyImageDiff.region_crops(baseline, current)
+
+    for region <- regions do
+      assert region.max_delta in 5..255
+      assert region.scale == 1
+    end
+  end
+
+  test "crops shorter than enlarge_below are enlarged by a whole factor" do
+    {baseline, current} = pair(3)
+    {:ok, %{regions: plain}} = SnappyImageDiff.region_crops(baseline, current, merge_distance: 0)
+    small = Enum.min_by(plain, &max(&1.width, &1.height))
+    long_edge = max(small.width, small.height)
+
+    {:ok, %{regions: enlarged}} =
+      SnappyImageDiff.region_crops(baseline, current,
+        merge_distance: 0,
+        enlarge_below: long_edge + 1,
+        enlarge_to: long_edge * 3
+      )
+
+    region = Enum.find(enlarged, &({&1.x, &1.y} == {small.x, small.y}))
+    assert region.scale == 3
+    assert {region.width, region.height} == {small.width, small.height}
+    assert dimensions(region.baseline_png) == {small.width * 3, small.height * 3}
+    assert dimensions(region.current_png) == {small.width * 3, small.height * 3}
+    assert region.max_delta == small.max_delta
+
+    for other <- enlarged, max(other.width, other.height) > long_edge do
+      assert other.scale == 1
+      assert dimensions(other.baseline_png) == {other.width, other.height}
+    end
+  end
+
   test "max_regions caps the number of regions" do
     {baseline, current} = pair(3)
 
@@ -101,6 +138,12 @@ defmodule SnappyImageDiff.RegionCropsTest do
 
     assert_raise ArgumentError, fn ->
       SnappyImageDiff.region_crops(png, png, max_coverage: -0.1)
+    end
+
+    assert_raise ArgumentError, fn -> SnappyImageDiff.region_crops(png, png, enlarge_to: 0) end
+
+    assert_raise ArgumentError, fn ->
+      SnappyImageDiff.region_crops(png, png, enlarge_below: -1)
     end
   end
 end
